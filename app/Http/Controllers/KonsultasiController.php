@@ -79,7 +79,9 @@ class KonsultasiController extends Controller
     public function show(Konsultasi $konsultasi): View
     {
         $user = auth()->user();
-        if (! $user->isPimpinanOrAdmin() && $user->irban_id && $konsultasi->irban_id && $konsultasi->irban_id != $user->irban_id && ! $konsultasi->timUsers->contains('id', $user->id)) {
+        $isTim = $konsultasi->timUsers->contains('id', $user->id);
+        $sameIrban = $user->irban_id && $konsultasi->irban_id && $konsultasi->irban_id == $user->irban_id;
+        if (! $user->canViewAllUnits() && ! $isTim && ! $sameIrban) {
             abort(403, 'Akses Ditolak: Anda tidak memiliki wewenang untuk melihat tiket konsultasi ini.');
         }
 
@@ -296,7 +298,9 @@ class KonsultasiController extends Controller
     public function sendChat(Request $request, Konsultasi $konsultasi): RedirectResponse
     {
         $user = auth()->user();
-        if (! $user->isPimpinanOrAdmin() && $user->irban_id && $konsultasi->irban_id && $konsultasi->irban_id != $user->irban_id && ! $konsultasi->timUsers->contains('id', $user->id)) {
+        $isTim = $konsultasi->timUsers->contains('id', $user->id);
+        $sameIrban = $user->irban_id && $konsultasi->irban_id && $konsultasi->irban_id == $user->irban_id;
+        if (! $user->canViewAllUnits() && ! $isTim && ! $sameIrban) {
             abort(403, 'Akses Ditolak: Anda tidak memiliki wewenang untuk mengirim pesan pada tiket konsultasi ini.');
         }
 
@@ -411,7 +415,9 @@ class KonsultasiController extends Controller
     public function cetakBa(Konsultasi $konsultasi): View
     {
         $user = auth()->user();
-        if (! $user->isPimpinanOrAdmin() && $user->irban_id && $konsultasi->irban_id && $konsultasi->irban_id != $user->irban_id && ! $konsultasi->timUsers->contains('id', $user->id)) {
+        $isTim = $konsultasi->timUsers->contains('id', $user->id);
+        $sameIrban = $user->irban_id && $konsultasi->irban_id && $konsultasi->irban_id == $user->irban_id;
+        if (! $user->canViewAllUnits() && ! $isTim && ! $sameIrban) {
             abort(403, 'Akses Ditolak: Anda tidak memiliki wewenang untuk mencetak Berita Acara ini.');
         }
 

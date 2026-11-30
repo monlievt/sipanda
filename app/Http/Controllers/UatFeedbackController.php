@@ -71,8 +71,8 @@ class UatFeedbackController extends Controller
             'urgensi'        => ['required', 'in:rendah,sedang,tinggi,kritis'],
             'url_halaman'    => ['nullable', 'string', 'max:500'],
             'browser_info'   => ['nullable', 'string'],
-            'screenshot'     => ['nullable', 'file', 'image', 'max:10240'], // File upload biasa
-            'screenshot_b64' => ['nullable', 'string'], // Hasil Paste Clipboard Base64
+            'screenshot'     => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'], // Maks 5 MB
+            'screenshot_b64' => ['nullable', 'string', 'max:7000000'], // Maks ~5 MB setelah decode base64
         ]);
 
         $userId      = null;
@@ -102,22 +102,39 @@ class UatFeedbackController extends Controller
 
         $screenshotPath = null;
 
-        // 1. Tangani Upload File Normal
+        // 1. Tangani Upload File Normal (gunakan ekstensi tervalidasi MIME, bukan nama asli klien)
         if ($request->hasFile('screenshot')) {
             $file = $request->file('screenshot');
-            $filename = 'feedback_' . date('Ymd_His') . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
+            $safeExt = $file->extension() ?: 'png';
+            $filename = 'feedback_' . date('Ymd_His') . '_' . Str::random(8) . '.' . $safeExt;
             $screenshotPath = $file->storeAs('uat_feedback_screenshots', $filename, 'public');
         }
-        // 2. Tangani Paste Screenshot Base64 dari Clipboard
-        elseif ($request->filled('screenshot_b64') && str_starts_with($request->input('screenshot_b64'), 'data:image')) {
+        // 2. Tangani Paste Screenshot Base64 dari Clipboard dengan validasi ukuran & konten gambar biner
+        elseif ($request->filled('screenshot_b64') && str_starts_with($request->input('screenshot_b64'), 'data:image/')) {
             $b64Data = $request->input('screenshot_b64');
-            $parts = explode(',', $b64Data);
-            if (count($parts) === 2) {
-                $imageBinary = base64_decode($parts[1]);
-                $filename = 'feedback_paste_' . date('Ymd_His') . '_' . Str::random(8) . '.png';
-                Storage::disk('public')->put('uat_feedback_screenshots/' . $filename, $imageBinary);
-                $screenshotPath = 'uat_feedback_screenshots/' . $filename;
+            $parts = explode(',', $b64Data, 2);
+            if (count($parts) !== 2) {
+                return response()->json(['success' => false, 'message' => 'Format gambar base64 tidak valid.'], 422);
             }
+
+            $imageBinary = base64_decode($parts[1], true);
+            if ($imageBinary === false || strlen($imageBinary) > 5 * 1024 * 1024) {
+                return response()->json(['success' => false, 'message' => 'Ukuran atau konten gambar tidak valid (maksimal 5 MB).'], 422);
+            }
+
+            $imageInfo = @getimagesizefromstring($imageBinary);
+            $allowedMimes = [
+                'image/png'  => 'png',
+                'image/jpeg' => 'jpg',
+                'image/webp' => 'webp',
+            ];
+            if (! $imageInfo || ! isset($allowedMimes[$imageInfo['mime'] ?? ''])) {
+                return response()->json(['success' => false, 'message' => 'Berkas tempelan bukan gambar PNG, JPEG, atau WebP yang sah.'], 422);
+            }
+
+            $filename = 'feedback_paste_' . date('Ymd_His') . '_' . Str::random(8) . '.' . $allowedMimes[$imageInfo['mime']];
+            Storage::disk('public')->put('uat_feedback_screenshots/' . $filename, $imageBinary);
+            $screenshotPath = 'uat_feedback_screenshots/' . $filename;
         }
 
         $feedback = UatFeedback::create([

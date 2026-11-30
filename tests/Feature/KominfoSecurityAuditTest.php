@@ -150,4 +150,35 @@ class KominfoSecurityAuditTest extends TestCase
         $this->actingAs($auditor1)->get(route('tindak-lanjut.cetak_matriks', $tl2->id))->assertStatus(403);
         $this->actingAs($auditor1)->get(route('tindak-lanjut.cetak_surat_pengantar', $tl2->id))->assertStatus(403);
     }
+
+    public function test_dokumen_stream_enforces_default_deny_for_lhp_and_spt(): void
+    {
+        $this->get('/dokumen/berkas/berkas_lhp/2026/10/rahasia.pdf')->assertStatus(403);
+        $this->get('/dokumen/berkas/berkas_spt/spt_rahasia.pdf')->assertStatus(403);
+        $this->get('/dokumen/berkas/arsip/2026/10/bukti.pdf')->assertStatus(403);
+        $this->get('/dokumen/berkas/uat_feedback_screenshots/screen.png')->assertStatus(403);
+    }
+
+    public function test_uat_feedback_rejects_invalid_base64_image_payload(): void
+    {
+        $response = $this->postJson(route('feedback.submit'), [
+            'judul'          => 'Uji Payload Palsu',
+            'deskripsi'      => 'Mengirim skrip bukan gambar pada base64',
+            'kategori'       => 'bug',
+            'urgensi'        => 'rendah',
+            'screenshot_b64' => 'data:image/png;base64,' . base64_encode('<?php echo "not an image"; ?>'),
+        ]);
+
+        $response->assertStatus(422);
+    }
+
+    public function test_security_headers_are_attached_to_responses(): void
+    {
+        $response = $this->get('/');
+
+        $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $response->assertHeader('X-Content-Type-Options', 'nosniff');
+        $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    }
 }

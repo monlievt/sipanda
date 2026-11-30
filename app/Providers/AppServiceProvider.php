@@ -19,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Pastikan direktori storage framework selalu tersedia dengan permission yang sesuai (0777)
+        // Pastikan direktori storage framework tersedia dengan permission aman (0775, bukan world-writable 0777)
         $storagePaths = [
             storage_path('framework/views'),
             storage_path('framework/cache'),
@@ -33,10 +33,9 @@ class AppServiceProvider extends ServiceProvider
         ];
 
         foreach ($storagePaths as $dir) {
-            if (!is_dir($dir)) {
-                @mkdir($dir, 0777, true);
+            if (! is_dir($dir)) {
+                @mkdir($dir, 0775, true);
             }
-            @chmod($dir, 0777);
         }
     }
 }

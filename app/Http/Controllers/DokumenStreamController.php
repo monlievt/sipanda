@@ -4,11 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 class DokumenStreamController extends Controller
 {
+    /**
+     * Satu-satunya prefix folder yang diizinkan diakses publik tanpa login.
+     * Seluruh direktori lain (berkas_lhp, berkas_spt, arsip, bukti_tl, konsultasi, dsb.)
+     * dilindungi secara default-deny dan wajib autentikasi resmi.
+     */
+    private const PUBLIC_PREFIXES = [
+        'regulasi',
+    ];
+
     /**
      * Stream / Tampilkan file dokumen secara inline (PDF / Gambar) tanpa terkena Apache 403 Forbidden.
      */
@@ -31,7 +39,7 @@ class DokumenStreamController extends Controller
     }
 
     /**
-     * Cari file fisik di seluruh storage disk yang diizinkan lalu sajikan dengan header keamanan inline.
+     * Cari file fisik di direktori storage yang diizinkan lalu sajikan dengan header keamanan inline.
      */
     protected function resolveAndServe(?string $rawPath, bool $forceDownload): Response
     {
@@ -39,7 +47,7 @@ class DokumenStreamController extends Controller
             abort(404, 'Path dokumen tidak diberikan.');
         }
 
-        // Bersihkan prefix /storage/, storage/, url host jika ada
+        // Bersihkan prefix /storage/ atau storage/
         $cleanPath = ltrim($rawPath, '/');
         if (str_starts_with($cleanPath, 'storage/')) {
             $cleanPath = substr($cleanPath, 8);
@@ -50,35 +58,41 @@ class DokumenStreamController extends Controller
             abort(403, 'Akses path tidak valid.');
         }
 
-        // 2. Blokir ekstensi file berbahaya yang tidak boleh di-stream ke publik
+        // 2. Blokir ekstensi file berbahaya yang tidak boleh di-stream
         $ext = strtolower(pathinfo($cleanPath, PATHINFO_EXTENSION));
-        $blockedExtensions = ['php', 'phtml', 'phar', 'exe', 'sh', 'bat', 'env', 'sql', 'key', 'pem', 'log', 'sqlite', 'sqlite3', 'htaccess'];
-        if (in_array($ext, $blockedExtensions)) {
+        $blockedExtensions = ['php', 'phtml', 'phar', 'exe', 'sh', 'bat', 'env', 'sql', 'key', 'pem', 'log', 'sqlite', 'sqlite3', 'htaccess', 'svg', 'html', 'htm', 'js'];
+        if ($ext === '' || in_array($ext, $blockedExtensions, true)) {
             abort(403, 'Format berkas tidak diizinkan untuk diakses langsung.');
         }
 
-        // 3. Pengecekan Otorisasi: Direktori sensitif internal & bukti audit wajib login
-        $sensitivePrefixes = ['arsip', 'arsip_digital', 'bukti_tl', 'surat_pengantar', 'berkas_konsultasi', 'private'];
-        $isSensitive = false;
-        foreach ($sensitivePrefixes as $prefix) {
-            if (str_starts_with($cleanPath, $prefix . '/') || $cleanPath === $prefix) {
-                $isSensitive = true;
+        // 3. Kebijakan Otorisasi Default-Deny: hanya folder publik terdaftar yang boleh tanpa login
+        $isPublicAllowed = false;
+        foreach (self::PUBLIC_PREFIXES as $prefix) {
+            if (str_starts_with($cleanPath, $prefix . '/')) {
+                $isPublicAllowed = true;
                 break;
             }
         }
 
-        if ($isSensitive) {
+        if (! $isPublicAllowed) {
             $webUser = auth('web')->user();
             $opdUser = auth('opd')->user();
             $hasValidWeb = $webUser && $webUser->isValidInternalUser();
-            $hasValidOpd = $opdUser && $opdUser->is_active && $opdUser->isOpd();
+            $hasValidOpd = $opdUser && (bool) $opdUser->is_active && $opdUser->isOpd();
 
             if (! $hasValidWeb && ! $hasValidOpd) {
-                abort(401, 'Silakan login dengan akun resmi untuk mengakses dokumen ini.');
+                abort(403, 'Akses ditolak: Anda tidak memiliki otorisasi untuk mengakses dokumen ini.');
             }
         }
 
-        // 4. Batasi direktori pencarian yang aman (hanya di disk public dan storage app yang sah)
+        // 4. Batasi pencarian file dengan verifikasi realpath confinement terhadap root yang sah
+        $allowedRoots = array_filter([
+            realpath(Storage::disk('public')->path('')),
+            realpath(storage_path('app/public')),
+            realpath(storage_path('app/private')),
+            realpath(public_path('storage')),
+        ]);
+
         $candidates = [
             Storage::disk('public')->path($cleanPath),
             storage_path('app/public/' . $cleanPath),
@@ -89,14 +103,20 @@ class DokumenStreamController extends Controller
         $targetFile = null;
         foreach ($candidates as $candidate) {
             $real = realpath($candidate);
-            if ($real && is_file($real)) {
-                $targetFile = $real;
-                break;
+            if (! $real || ! is_file($real)) {
+                continue;
+            }
+
+            foreach ($allowedRoots as $root) {
+                if (str_starts_with($real, $root . DIRECTORY_SEPARATOR)) {
+                    $targetFile = $real;
+                    break 2;
+                }
             }
         }
 
         if (! $targetFile) {
-            abort(404, "Berkas dokumen fisik tidak ditemukan di server.");
+            abort(404, 'Berkas dokumen fisik tidak ditemukan di server.');
         }
 
         $mimeType = mime_content_type($targetFile) ?: 'application/octet-stream';
@@ -109,7 +129,7 @@ class DokumenStreamController extends Controller
         $headers = [
             'Content-Type'           => $mimeType,
             'Content-Disposition'    => ($forceDownload ? 'attachment' : 'inline') . '; filename="' . addslashes($filename) . '"',
-            'Cache-Control'          => 'private, no-transform, max-age=3600',
+            'Cache-Control'          => $isPublicAllowed ? 'public, max-age=3600' : 'private, no-store, no-transform',
             'X-Content-Type-Options' => 'nosniff',
             'X-Frame-Options'        => 'SAMEORIGIN',
         ];

@@ -42,10 +42,10 @@ class LoginRequest extends FormRequest
               ->orWhere($field, $rawInput);
         })->first();
 
-        if (! $user) {
+        if (! $user || ! \Illuminate\Support\Facades\Hash::check($password, $user->password)) {
             RateLimiter::hit($this->throttleKey());
             throw ValidationException::withMessages([
-                'email' => 'Email/NIP (' . $rawInput . ') belum terdaftar di sistem. Silakan periksa kembali.',
+                'email' => 'Email/NIP atau kata sandi yang Anda masukkan tidak valid.',
             ]);
         }
 
@@ -67,15 +67,6 @@ class LoginRequest extends FormRequest
             RateLimiter::hit($this->throttleKey());
             throw ValidationException::withMessages([
                 'email' => 'Akun belum memiliki role internal resmi Inspektorat. Silakan hubungi Administrator.',
-            ]);
-        }
-
-        // Verifikasi kata sandi terlebih dahulu sebelum membuat sesi login
-        if (! \Illuminate\Support\Facades\Hash::check($password, $user->password)) {
-            RateLimiter::hit($this->throttleKey());
-
-            throw ValidationException::withMessages([
-                'email' => 'Kata sandi yang Anda masukkan salah. Silakan coba lagi.',
             ]);
         }
 
