@@ -70,6 +70,11 @@ class ExportController extends Controller
      */
     public function exportLhpMatrix(TindakLanjut $tindakLanjut): StreamedResponse
     {
+        $user = auth()->user();
+        if (! $user || ! $tindakLanjut->canAccess($user)) {
+            abort(403, 'Akses Ditolak: Anda tidak memiliki hak akses untuk mengekspor Matriks Tindak Lanjut LHP ini.');
+        }
+
         $tindakLanjut->load([
             'penugasan.irban.users',
             'penugasan.objekPenugasan',
@@ -822,7 +827,7 @@ class ExportController extends Controller
         $query = Penugasan::with(['irban', 'jenisPenugasan', 'sumberPenugasan', 'objekPenugasan'])
             ->whereYear('tanggal_mulai', $tahun);
 
-        if (! $user->isPimpinanOrAdmin()) {
+        if (! $user->canViewAllUnits()) {
             $query->accessibleBy($user);
         } elseif ($irbanId) {
             $query->irban($irbanId);
@@ -906,8 +911,12 @@ class ExportController extends Controller
             ->tahun($tahun)
             ->orderBy('rencana_mulai', 'asc');
 
-        if (! $user->isPimpinanOrAdmin() && $user->irban_id) {
-            $query->where('irban_id', $user->irban_id);
+        if (! $user->canViewAllUnits()) {
+            if ($user->irban_id) {
+                $query->where('irban_id', $user->irban_id);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         } elseif ($irbanId) {
             $query->where('irban_id', $irbanId);
         }

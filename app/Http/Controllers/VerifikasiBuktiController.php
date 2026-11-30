@@ -27,8 +27,8 @@ class VerifikasiBuktiController extends Controller
             'arsipDigital'
         ]);
 
-        if ($user->hasRole(['irban', 'admin_irban']) && $user->irban_id) {
-            $query->whereHas('tindakLanjut.penugasan', fn($q) => $q->where('irban_id', $user->irban_id));
+        if (! $user->canViewAllUnits()) {
+            $query->whereHas('tindakLanjut', fn($q) => $q->accessibleBy($user));
         }
 
         $listBukti = $query->orderBy('status_verifikasi', 'asc')
@@ -43,6 +43,11 @@ class VerifikasiBuktiController extends Controller
      */
     public function verifikasi(Request $request, BuktiTindakLanjut $bukti): RedirectResponse
     {
+        $user = auth()->user();
+        if (! $user || ! $bukti->tindakLanjut || ! $bukti->tindakLanjut->canAccess($user)) {
+            abort(403, 'Akses Ditolak: Anda tidak memiliki hak akses untuk memverifikasi bukti tindak lanjut ini.');
+        }
+
         $validated = $request->validate([
             'status_verifikasi'  => ['required', 'in:diterima,ditolak,tdt'],
             'catatan_verifikasi' => ['required_if:status_verifikasi,ditolak', 'nullable', 'string'],

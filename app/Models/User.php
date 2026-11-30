@@ -11,6 +11,37 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable, HasRoles;
 
+    /**
+     * Daftar role internal resmi Inspektorat yang diizinkan mengakses area internal (guard: web).
+     */
+    public const INTERNAL_ROLES = [
+        'admin',
+        'administrator',
+        'superadmin',
+        'super_admin',
+        'inspektur',
+        'sekretaris',
+        'pelaporan',
+        'sekretariat',
+        'irban',
+        'admin_irban',
+        'auditor',
+        'ppupd',
+    ];
+
+    /**
+     * Daftar role pimpinan/monitoring yang berhak melihat data lintas Irban se-Kabupaten.
+     */
+    public const ALL_UNITS_ROLES = [
+        'admin',
+        'administrator',
+        'superadmin',
+        'super_admin',
+        'inspektur',
+        'sekretaris',
+        'pelaporan',
+    ];
+
     protected $fillable = [
         'nama', 'nama_tanpa_gelar', 'nip', 'email', 'no_hp',
         'password', 'google_id', 'jabatan', 'status_jabatan', 'pangkat', 'golongan',
@@ -84,7 +115,19 @@ class User extends Authenticatable
 
     public function isPimpinanOrAdmin(): bool
     {
-        return $this->hasRole(['admin', 'administrator', 'inspektur', 'sekretaris']);
+        return $this->hasAnyRole(['admin', 'administrator', 'superadmin', 'super_admin', 'inspektur', 'sekretaris']);
+    }
+
+    public function canViewAllUnits(): bool
+    {
+        return $this->hasAnyRole(self::ALL_UNITS_ROLES);
+    }
+
+    public function isValidInternalUser(): bool
+    {
+        return (bool) $this->is_active
+            && ! $this->isOpd()
+            && $this->hasAnyRole(self::INTERNAL_ROLES);
     }
 
     public function isOpd(): bool

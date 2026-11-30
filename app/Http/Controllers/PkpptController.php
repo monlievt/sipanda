@@ -33,9 +33,13 @@ class PkpptController extends Controller
             'riwayatRevisi'
         ])->where('tahun', $tahun);
 
-        if (! $user->isPimpinanOrAdmin() && $user->irban_id) {
-            $query->where('irban_id', $user->irban_id);
-            $irbanId = $user->irban_id;
+        if (! $user->canViewAllUnits()) {
+            if ($user->irban_id) {
+                $query->where('irban_id', $user->irban_id);
+                $irbanId = $user->irban_id;
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         } elseif ($irbanId) {
             $query->where('irban_id', $irbanId);
         }

@@ -15,6 +15,14 @@ class BeritaAcaraTlController extends Controller
      */
     public function cetakLhp(TindakLanjut $tindakLanjut): View
     {
+        $actor = request()->routeIs('opd.*')
+            ? auth('opd')->user()
+            : (auth('web')->user() ?? auth('opd')->user());
+
+        if (! $actor || ! $tindakLanjut->canAccess($actor)) {
+            abort(403, 'Akses Ditolak: Anda tidak memiliki hak akses untuk mencetak Berita Acara LHP ini.');
+        }
+
         $tindakLanjut->load([
             'penugasan.irban',
             'penugasan.irbans',
@@ -73,11 +81,12 @@ class BeritaAcaraTlController extends Controller
             $q->where('objek_penugasan.id', $objek->id);
         })->pluck('id');
 
+        $user = auth()->user();
         $itemsQuery = TindakLanjut::with([
             'penugasan.irban',
             'penugasan.objekPenugasan',
             'rincianPenyetoran',
-        ])->whereIn('penugasan_id', $penugasanIds);
+        ])->accessibleBy($user)->whereIn('penugasan_id', $penugasanIds);
 
         if ($tahun && $tahun !== 'semua') {
             $itemsQuery->whereYear('tgl_lhp', $tahun);

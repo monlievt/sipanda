@@ -68,9 +68,13 @@ class DokumenStreamController extends Controller
         }
 
         if ($isSensitive) {
-            $isLoggedIn = auth('web')->check() || auth('opd')->check();
-            if (! $isLoggedIn) {
-                abort(401, 'Silakan login terlebih dahulu untuk mengakses dokumen ini.');
+            $webUser = auth('web')->user();
+            $opdUser = auth('opd')->user();
+            $hasValidWeb = $webUser && $webUser->isValidInternalUser();
+            $hasValidOpd = $opdUser && $opdUser->is_active && $opdUser->isOpd();
+
+            if (! $hasValidWeb && ! $hasValidOpd) {
+                abort(401, 'Silakan login dengan akun resmi untuk mengakses dokumen ini.');
             }
         }
 

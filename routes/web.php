@@ -33,24 +33,28 @@ Route::get('/regulasi/{regulasi}/download', [\App\Http\Controllers\RegulasiHukum
 Route::get('/dokumen/berkas', [\App\Http\Controllers\DokumenStreamController::class, 'stream'])->name('dokumen.stream');
 Route::get('/dokumen/berkas/{path}', [\App\Http\Controllers\DokumenStreamController::class, 'streamPath'])->where('path', '.*')->name('dokumen.stream.path');
 
-// API Chatbot Asisten Penasihat Virtual APIP (Tanpa Login & OPD)
+// API Chatbot Asisten Penasihat Virtual APIP (Tanpa Login & OPD, dibatasi rate limit)
 Route::post('/api/ai/ask', [\App\Http\Controllers\Api\ApipAiChatController::class, 'ask'])
     ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])
+    ->middleware('throttle:20,1')
     ->name('api.ai.ask');
 
-// Webhook Inbound WAHA WhatsApp Gateway (Tanpa CSRF)
+// Webhook Inbound WAHA WhatsApp Gateway (Tanpa CSRF, diverifikasi via secret header)
 Route::post('/api/webhook/whatsapp', [\App\Http\Controllers\Api\WhatsAppWebhookController::class, 'handle'])
     ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, \Illuminate\Cookie\Middleware\EncryptCookies::class])
+    ->middleware('throttle:60,1')
     ->name('webhook.whatsapp');
 
-// Submit Feedback & Bug Report UAT (Dapat dikirim oleh Internal, OPD, maupun Tester)
-Route::post('/feedback/submit', [\App\Http\Controllers\UatFeedbackController::class, 'submit'])->name('feedback.submit');
+// Submit Feedback & Bug Report UAT (Dapat dikirim oleh Internal, OPD, maupun Tester, dibatasi rate limit)
+Route::post('/feedback/submit', [\App\Http\Controllers\UatFeedbackController::class, 'submit'])
+    ->middleware('throttle:10,1')
+    ->name('feedback.submit');
 
-// ─── INTERNAL AREA (Guard: web) ──────────────────────────────────
-Route::middleware(['auth'])->group(function () {
+// ─── INTERNAL AREA (Guard: web, Wajib Akun Internal Aktif & Punya Role Resmi) ──
+Route::middleware(['auth', 'internal.active'])->group(function () {
 
     // Dashboard Realtime
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('can:dashboard.view')->name('dashboard');
 
     // Profile
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -58,76 +62,76 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     // PKPPT Tahunan & Export
-    Route::get('/pkppt', [PkpptController::class, 'index'])->name('pkppt.index');
-    Route::get('/pkppt/export', [ExportController::class, 'exportPkppt'])->name('pkppt.export');
+    Route::get('/pkppt', [PkpptController::class, 'index'])->middleware('can:pkppt.view')->name('pkppt.index');
+    Route::get('/pkppt/export', [ExportController::class, 'exportPkppt'])->middleware('can:pkppt.view')->name('pkppt.export');
     Route::post('/pkppt', [PkpptController::class, 'store'])->middleware('can:pkppt.create')->name('pkppt.store');
     Route::put('/pkppt/{pkppt}', [PkpptController::class, 'update'])->middleware('can:pkppt.edit')->name('pkppt.update');
     Route::post('/pkppt/{pkppt}/revisi', [PkpptController::class, 'revisi'])->middleware('can:pkppt.edit')->name('pkppt.revisi');
     Route::delete('/pkppt/{pkppt}', [PkpptController::class, 'destroy'])->middleware('can:pkppt.delete')->name('pkppt.destroy');
 
     // Penugasan (SPT) & Export
-    Route::get('/penugasan', [PenugasanController::class, 'index'])->name('penugasan.index');
-    Route::get('/penugasan/export', [ExportController::class, 'exportPenugasan'])->name('penugasan.export');
+    Route::get('/penugasan', [PenugasanController::class, 'index'])->middleware('can:penugasan.view')->name('penugasan.index');
+    Route::get('/penugasan/export', [ExportController::class, 'exportPenugasan'])->middleware('can:penugasan.view')->name('penugasan.export');
     Route::get('/penugasan/create', [PenugasanController::class, 'create'])->middleware('can:penugasan.create')->name('penugasan.create');
     Route::post('/penugasan', [PenugasanController::class, 'store'])->middleware('can:penugasan.create')->name('penugasan.store');
-    Route::get('/penugasan/{penugasan}', [PenugasanController::class, 'show'])->name('penugasan.show');
-    Route::get('/penugasan/{penugasan}/cetak', [PenugasanController::class, 'cetak'])->name('penugasan.cetak');
-    Route::get('/penugasan/{penugasan}/export-docx', [PenugasanController::class, 'exportDocx'])->name('penugasan.export-docx');
-    Route::patch('/penugasan/{penugasan}/verifikasi', [PenugasanController::class, 'verifikasiSpt'])->name('penugasan.verifikasi');
+    Route::get('/penugasan/{penugasan}', [PenugasanController::class, 'show'])->middleware('can:penugasan.view')->name('penugasan.show');
+    Route::get('/penugasan/{penugasan}/cetak', [PenugasanController::class, 'cetak'])->middleware('can:penugasan.view')->name('penugasan.cetak');
+    Route::get('/penugasan/{penugasan}/export-docx', [PenugasanController::class, 'exportDocx'])->middleware('can:penugasan.view')->name('penugasan.export-docx');
+    Route::patch('/penugasan/{penugasan}/verifikasi', [PenugasanController::class, 'verifikasiSpt'])->middleware('can:penugasan.view')->name('penugasan.verifikasi');
     Route::get('/penugasan/{penugasan}/edit', [PenugasanController::class, 'edit'])->middleware('can:penugasan.edit')->name('penugasan.edit');
     Route::put('/penugasan/{penugasan}', [PenugasanController::class, 'update'])->middleware('can:penugasan.edit')->name('penugasan.update');
     Route::delete('/penugasan/{penugasan}', [PenugasanController::class, 'destroy'])->middleware('can:penugasan.delete')->name('penugasan.destroy');
-    Route::patch('/penugasan/{penugasan}/status', [PenugasanController::class, 'updateStatus'])->name('penugasan.update_status');
-    Route::post('/penugasan/{penugasan}/upload-berkas', [PenugasanController::class, 'uploadBerkasSt'])->name('penugasan.upload-berkas');
-    Route::get('/penugasan/{penugasan}/berkas-st', [PenugasanController::class, 'downloadBerkasSt'])->name('penugasan.berkas-st');
+    Route::patch('/penugasan/{penugasan}/status', [PenugasanController::class, 'updateStatus'])->middleware('can:penugasan.update_status')->name('penugasan.update_status');
+    Route::post('/penugasan/{penugasan}/upload-berkas', [PenugasanController::class, 'uploadBerkasSt'])->middleware('can:penugasan.edit')->name('penugasan.upload-berkas');
+    Route::get('/penugasan/{penugasan}/berkas-st', [PenugasanController::class, 'downloadBerkasSt'])->middleware('can:penugasan.view')->name('penugasan.berkas-st');
 
     // Kegiatan Pengawasan (Monitoring Realisasi)
-    Route::get('/kegiatan-pengawasan', [KegiatanPengawasanController::class, 'index'])->name('kegiatan-pengawasan.index');
+    Route::get('/kegiatan-pengawasan', [KegiatanPengawasanController::class, 'index'])->middleware('can:pkppt.view')->name('kegiatan-pengawasan.index');
 
     // Tindak Lanjut Result & Verifikasi Bukti OPD
-    Route::get('/tindak-lanjut', [TindakLanjutController::class, 'index'])->name('tindak-lanjut.index');
-    Route::get('/tindak-lanjut/verifikasi-bukti', [VerifikasiBuktiController::class, 'index'])->name('tindak-lanjut.verifikasi-bukti');
-    Route::get('/tindak-lanjut/export/all', [ExportController::class, 'exportAllLhpMatrix'])->name('tindak-lanjut.export_all');
-    Route::get('/tindak-lanjut/export/kompilasi-daerah', [ExportController::class, 'exportKompilasiDaerahExcel'])->name('tindak-lanjut.export_kompilasi_daerah');
-    Route::get('/tindak-lanjut/export/lhp/{tindakLanjut}', [ExportController::class, 'exportLhpMatrix'])->whereNumber('tindakLanjut')->name('tindak-lanjut.export_lhp');
-    Route::get('/tindak-lanjut/{tindakLanjut}/berita-acara', [BeritaAcaraTlController::class, 'cetakLhp'])->whereNumber('tindakLanjut')->name('tindak-lanjut.berita_acara');
-    Route::get('/tindak-lanjut/opd/{objek}/berita-acara', [BeritaAcaraTlController::class, 'cetakOpd'])->whereNumber('objek')->name('tindak-lanjut.berita_acara_opd');
+    Route::get('/tindak-lanjut', [TindakLanjutController::class, 'index'])->middleware('can:tindak_lanjut.view')->name('tindak-lanjut.index');
+    Route::get('/tindak-lanjut/verifikasi-bukti', [VerifikasiBuktiController::class, 'index'])->middleware('can:bukti.verifikasi')->name('tindak-lanjut.verifikasi-bukti');
+    Route::get('/tindak-lanjut/export/all', [ExportController::class, 'exportAllLhpMatrix'])->middleware('can:tindak_lanjut.view')->name('tindak-lanjut.export_all');
+    Route::get('/tindak-lanjut/export/kompilasi-daerah', [ExportController::class, 'exportKompilasiDaerahExcel'])->middleware('can:tindak_lanjut.view')->name('tindak-lanjut.export_kompilasi_daerah');
+    Route::get('/tindak-lanjut/export/lhp/{tindakLanjut}', [ExportController::class, 'exportLhpMatrix'])->middleware('can:tindak_lanjut.view')->whereNumber('tindakLanjut')->name('tindak-lanjut.export_lhp');
+    Route::get('/tindak-lanjut/{tindakLanjut}/berita-acara', [BeritaAcaraTlController::class, 'cetakLhp'])->middleware('can:tindak_lanjut.view')->whereNumber('tindakLanjut')->name('tindak-lanjut.berita_acara');
+    Route::get('/tindak-lanjut/opd/{objek}/berita-acara', [BeritaAcaraTlController::class, 'cetakOpd'])->middleware('can:tindak_lanjut.view')->whereNumber('objek')->name('tindak-lanjut.berita_acara_opd');
     Route::post('/tindak-lanjut', [TindakLanjutController::class, 'store'])->middleware('can:tindak_lanjut.create')->name('tindak-lanjut.store');
-    Route::get('/tindak-lanjut/{tindakLanjut}', [TindakLanjutController::class, 'show'])->whereNumber('tindakLanjut')->name('tindak-lanjut.show');
+    Route::get('/tindak-lanjut/{tindakLanjut}', [TindakLanjutController::class, 'show'])->middleware('can:tindak_lanjut.view')->whereNumber('tindakLanjut')->name('tindak-lanjut.show');
     Route::put('/tindak-lanjut/{tindakLanjut}', [TindakLanjutController::class, 'update'])->middleware('can:tindak_lanjut.edit')->whereNumber('tindakLanjut')->name('tindak-lanjut.update');
     Route::delete('/tindak-lanjut/{tindakLanjut}', [TindakLanjutController::class, 'destroy'])->middleware('can:tindak_lanjut.edit')->whereNumber('tindakLanjut')->name('tindak-lanjut.destroy');
-    Route::post('/tindak-lanjut/{tindakLanjut}/rincian-setor', [TindakLanjutController::class, 'storeRincianSetor'])->whereNumber('tindakLanjut')->name('tindak-lanjut.store_rincian_setor');
-    Route::post('/tindak-lanjut/{tindakLanjut}/respon', [TindakLanjutController::class, 'storeRespon'])->whereNumber('tindakLanjut')->name('tindak-lanjut.store_respon');
-    Route::patch('/tindak-lanjut/{tindakLanjut}/status', [TindakLanjutController::class, 'updateStatus'])->whereNumber('tindakLanjut')->name('tindak-lanjut.update_status');
-    Route::post('/bukti-tindak-lanjut/{bukti}/verifikasi', [VerifikasiBuktiController::class, 'verifikasi'])->whereNumber('bukti')->name('tindak-lanjut.bukti.verifikasi');
+    Route::post('/tindak-lanjut/{tindakLanjut}/rincian-setor', [TindakLanjutController::class, 'storeRincianSetor'])->middleware('can:tindak_lanjut.edit')->whereNumber('tindakLanjut')->name('tindak-lanjut.store_rincian_setor');
+    Route::post('/tindak-lanjut/{tindakLanjut}/respon', [TindakLanjutController::class, 'storeRespon'])->middleware('can:tindak_lanjut.view')->whereNumber('tindakLanjut')->name('tindak-lanjut.store_respon');
+    Route::patch('/tindak-lanjut/{tindakLanjut}/status', [TindakLanjutController::class, 'updateStatus'])->middleware('can:tindak_lanjut.edit')->whereNumber('tindakLanjut')->name('tindak-lanjut.update_status');
+    Route::post('/bukti-tindak-lanjut/{bukti}/verifikasi', [VerifikasiBuktiController::class, 'verifikasi'])->middleware('can:bukti.verifikasi')->whereNumber('bukti')->name('tindak-lanjut.bukti.verifikasi');
 
     // Workflow Persetujuan & Output Naskah TLHP (ST Pemantauan, Telaah Tim, Verifikasi Irban, Approval Inspektur, Generate PDF)
-    Route::post('/tindak-lanjut/{tindakLanjut}/kaitkan-st-pemantauan', [TindakLanjutController::class, 'kaitkanStPemantauan'])->whereNumber('tindakLanjut')->name('tindak-lanjut.kaitkan_st_pemantauan');
-    Route::post('/tindak-lanjut/{tindakLanjut}/ajukan-telaah', [TindakLanjutController::class, 'ajukanTelaah'])->whereNumber('tindakLanjut')->name('tindak-lanjut.ajukan_telaah');
-    Route::post('/tindak-lanjut/{tindakLanjut}/verifikasi-irban', [TindakLanjutController::class, 'verifikasiTelaahIrban'])->whereNumber('tindakLanjut')->name('tindak-lanjut.verifikasi_irban');
-    Route::post('/tindak-lanjut/{tindakLanjut}/persetujuan-inspektur', [TindakLanjutController::class, 'persetujuanTelaahInspektur'])->whereNumber('tindakLanjut')->name('tindak-lanjut.persetujuan_inspektur');
-    Route::post('/tindak-lanjut/{tindakLanjut}/surat-pengantar', [TindakLanjutController::class, 'simpanDataSuratPengantar'])->whereNumber('tindakLanjut')->name('tindak-lanjut.simpan_surat_pengantar');
-    Route::get('/tindak-lanjut/{tindakLanjut}/cetak-matriks', [TindakLanjutController::class, 'cetakMatriksPdf'])->whereNumber('tindakLanjut')->name('tindak-lanjut.cetak_matriks');
-    Route::get('/tindak-lanjut/{tindakLanjut}/cetak-surat-pengantar', [TindakLanjutController::class, 'cetakSuratPengantarPdf'])->whereNumber('tindakLanjut')->name('tindak-lanjut.cetak_surat_pengantar');
+    Route::post('/tindak-lanjut/{tindakLanjut}/kaitkan-st-pemantauan', [TindakLanjutController::class, 'kaitkanStPemantauan'])->middleware('can:tindak_lanjut.edit')->whereNumber('tindakLanjut')->name('tindak-lanjut.kaitkan_st_pemantauan');
+    Route::post('/tindak-lanjut/{tindakLanjut}/ajukan-telaah', [TindakLanjutController::class, 'ajukanTelaah'])->middleware('can:tindak_lanjut.view')->whereNumber('tindakLanjut')->name('tindak-lanjut.ajukan_telaah');
+    Route::post('/tindak-lanjut/{tindakLanjut}/verifikasi-irban', [TindakLanjutController::class, 'verifikasiTelaahIrban'])->middleware('can:tindak_lanjut.view')->whereNumber('tindakLanjut')->name('tindak-lanjut.verifikasi_irban');
+    Route::post('/tindak-lanjut/{tindakLanjut}/persetujuan-inspektur', [TindakLanjutController::class, 'persetujuanTelaahInspektur'])->middleware('can:tindak_lanjut.view')->whereNumber('tindakLanjut')->name('tindak-lanjut.persetujuan_inspektur');
+    Route::post('/tindak-lanjut/{tindakLanjut}/surat-pengantar', [TindakLanjutController::class, 'simpanDataSuratPengantar'])->middleware('can:tindak_lanjut.edit')->whereNumber('tindakLanjut')->name('tindak-lanjut.simpan_surat_pengantar');
+    Route::get('/tindak-lanjut/{tindakLanjut}/cetak-matriks', [TindakLanjutController::class, 'cetakMatriksPdf'])->middleware('can:tindak_lanjut.view')->whereNumber('tindakLanjut')->name('tindak-lanjut.cetak_matriks');
+    Route::get('/tindak-lanjut/{tindakLanjut}/cetak-surat-pengantar', [TindakLanjutController::class, 'cetakSuratPengantarPdf'])->middleware('can:tindak_lanjut.view')->whereNumber('tindakLanjut')->name('tindak-lanjut.cetak_surat_pengantar');
 
     // Arsip Digital
-    Route::get('/arsip', [ArsipDigitalController::class, 'index'])->name('arsip.index');
-    Route::post('/arsip', [ArsipDigitalController::class, 'store'])->name('arsip.store');
-    Route::get('/arsip/{arsip}/preview', [ArsipDigitalController::class, 'preview'])->name('arsip.preview');
-    Route::get('/arsip/{arsip}/download', [ArsipDigitalController::class, 'download'])->name('arsip.download');
-    Route::delete('/arsip/{arsip}', [ArsipDigitalController::class, 'destroy'])->name('arsip.destroy');
+    Route::get('/arsip', [ArsipDigitalController::class, 'index'])->middleware('can:arsip.view')->name('arsip.index');
+    Route::post('/arsip', [ArsipDigitalController::class, 'store'])->middleware('can:arsip.view')->name('arsip.store');
+    Route::get('/arsip/{arsip}/preview', [ArsipDigitalController::class, 'preview'])->middleware('can:arsip.view')->name('arsip.preview');
+    Route::get('/arsip/{arsip}/download', [ArsipDigitalController::class, 'download'])->middleware('can:arsip.view')->name('arsip.download');
+    Route::delete('/arsip/{arsip}', [ArsipDigitalController::class, 'destroy'])->middleware('can:arsip.view')->name('arsip.destroy');
 
     // Beban Kerja Personil
-    Route::get('/beban-kerja', [BebanKerjaController::class, 'index'])->name('beban-kerja.index');
+    Route::get('/beban-kerja', [BebanKerjaController::class, 'index'])->middleware('can:beban_kerja.view')->name('beban-kerja.index');
 
     // Perencanaan PKPT (Siklus N-1)
     Route::get('/perencanaan', [PerencanaanPkptController::class, 'index'])->middleware('can:perencanaan.view')->name('perencanaan.index');
-    Route::post('/perencanaan/hitung-risiko', [PerencanaanPkptController::class, 'hitungRisiko'])->name('perencanaan.hitung_risiko');
-    Route::post('/perencanaan/generate-draft', [PerencanaanPkptController::class, 'generateDraft'])->name('perencanaan.generate_draft');
-    Route::post('/perencanaan/kapasitas-sdm', [PerencanaanPkptController::class, 'storeKapasitasSdm'])->name('perencanaan.kapasitas_sdm');
-    Route::post('/pkppt/{pkppt}/usulkan', [PerencanaanPkptController::class, 'usulkan'])->name('pkppt.usulkan');
-    Route::post('/pkppt/{pkppt}/reviu', [PerencanaanPkptController::class, 'reviu'])->name('pkppt.reviu');
-    Route::post('/pkppt/{pkppt}/tetapkan', [PerencanaanPkptController::class, 'tetapkan'])->name('pkppt.tetapkan');
+    Route::post('/perencanaan/hitung-risiko', [PerencanaanPkptController::class, 'hitungRisiko'])->middleware('can:perencanaan.hitung_risiko')->name('perencanaan.hitung_risiko');
+    Route::post('/perencanaan/generate-draft', [PerencanaanPkptController::class, 'generateDraft'])->middleware('can:perencanaan.generate_draft')->name('perencanaan.generate_draft');
+    Route::post('/perencanaan/kapasitas-sdm', [PerencanaanPkptController::class, 'storeKapasitasSdm'])->middleware('can:perencanaan.kapasitas_sdm')->name('perencanaan.kapasitas_sdm');
+    Route::post('/pkppt/{pkppt}/usulkan', [PerencanaanPkptController::class, 'usulkan'])->middleware('can:pkppt.usulkan')->name('pkppt.usulkan');
+    Route::post('/pkppt/{pkppt}/reviu', [PerencanaanPkptController::class, 'reviu'])->middleware('can:pkppt.usulkan')->name('pkppt.reviu');
+    Route::post('/pkppt/{pkppt}/tetapkan', [PerencanaanPkptController::class, 'tetapkan'])->middleware('can:pkppt.tetapkan')->name('pkppt.tetapkan');
 
     // Evaluasi Tahunan (Siklus N+1)
     Route::get('/evaluasi', [EvaluasiTahunanController::class, 'index'])->middleware('can:evaluasi.view')->name('evaluasi.index');
@@ -205,7 +209,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Import Data Historis dari Spreadsheet / CSV
     Route::get('/import', [ImportController::class, 'index'])->middleware('can:master.create')->name('import.index');
-    Route::get('/import/template/{type}', [ImportController::class, 'template'])->name('import.template');
+    Route::get('/import/template/{type}', [ImportController::class, 'template'])->middleware('can:master.create')->name('import.template');
     Route::post('/import/preview', [ImportController::class, 'preview'])->middleware('can:master.create')->name('import.preview');
     Route::post('/import/execute', [ImportController::class, 'store'])->middleware('can:master.create')->name('import.store');
 

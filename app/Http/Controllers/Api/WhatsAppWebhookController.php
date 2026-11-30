@@ -18,6 +18,14 @@ class WhatsAppWebhookController extends Controller
      */
     public function handle(Request $request): JsonResponse
     {
+        $expectedSecret = (string) config('services.waha.webhook_secret', '');
+        if ($expectedSecret !== '') {
+            $providedSecret = (string) ($request->header('X-Webhook-Secret') ?? $request->header('X-Api-Key') ?? '');
+            if (! hash_equals($expectedSecret, $providedSecret)) {
+                return response()->json(['status' => 'unauthorized'], 401);
+            }
+        }
+
         $event = $request->input('event');
         $payload = $request->input('payload', []);
 

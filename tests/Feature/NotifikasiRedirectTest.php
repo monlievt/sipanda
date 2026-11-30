@@ -40,7 +40,9 @@ class NotifikasiRedirectTest extends TestCase
 
     public function test_mark_as_read_redirects_legacy_sipanda_url_to_current_host(): void
     {
-        $user = User::factory()->create();
+        $this->seed(\Database\Seeders\RoleSeeder::class);
+        $user = User::factory()->create(['is_active' => true, 'tipe_akun' => 'internal']);
+        $user->assignRole('auditor');
 
         // Simulasikan baris lama di DB yang masih menyimpan domain sipanda.*
         $notifId = DB::table('notifikasi')->insertGetId([

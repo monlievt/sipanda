@@ -1033,6 +1033,9 @@ class TindakLanjutController extends Controller
     public function cetakMatriksPdf(Request $request, TindakLanjut $tindakLanjut): View|RedirectResponse
     {
         $user = auth()->user();
+        if (! $tindakLanjut->canAccess($user)) {
+            abort(403, 'Akses Ditolak: Anda tidak memiliki hak akses untuk mencetak Matriks Tindak Lanjut ini.');
+        }
         if ($tindakLanjut->status_telaah !== 'disetujui_inspektur' && !$user->hasRole(['admin', 'administrator', 'inspektur', 'sekretaris', 'irban'])) {
             return back()->with('error', 'Matriks Tindak Lanjut belum dapat digenerate karena telaah belum disetujui final oleh Inspektur.');
         }
@@ -1066,6 +1069,9 @@ class TindakLanjutController extends Controller
     public function cetakSuratPengantarPdf(Request $request, TindakLanjut $tindakLanjut): View|RedirectResponse
     {
         $user = auth()->user();
+        if (! $tindakLanjut->canAccess($user)) {
+            abort(403, 'Akses Ditolak: Anda tidak memiliki hak akses untuk mencetak Surat Pengantar Matriks ini.');
+        }
         if ($tindakLanjut->status_telaah !== 'disetujui_inspektur' && !$user->hasRole(['admin', 'administrator', 'inspektur', 'sekretaris', 'irban'])) {
             return back()->with('error', 'Surat Pengantar Matriks belum dapat digenerate karena telaah belum disetujui final oleh Inspektur.');
         }

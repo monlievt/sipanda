@@ -47,6 +47,12 @@ class GoogleController extends Controller
             ]);
         }
 
+        if (! $user->isValidInternalUser()) {
+            return redirect()->route('login')->withErrors([
+                'email' => 'Akun ini tidak memiliki hak akses internal Inspektorat. Silakan hubungi Administrator.',
+            ]);
+        }
+
         // Update google_id jika belum ada
         if (empty($user->google_id)) {
             $user->update(['google_id' => $googleUser->getId()]);

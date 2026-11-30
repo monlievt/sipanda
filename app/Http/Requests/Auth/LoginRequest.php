@@ -56,16 +56,30 @@ class LoginRequest extends FormRequest
             ]);
         }
 
-        // Attempt login dengan user ID / instance
-        if (! Auth::loginUsingId($user->id, $this->boolean('remember')) || ! \Illuminate\Support\Facades\Hash::check($password, $user->password)) {
-            // Logout jika hash check gagal
-            Auth::logout();
+        if ($user->isOpd()) {
+            RateLimiter::hit($this->throttleKey());
+            throw ValidationException::withMessages([
+                'email' => 'Akun Perangkat Daerah (OPD) wajib masuk melalui Portal OPD (/opd/login).',
+            ]);
+        }
+
+        if (! $user->isValidInternalUser()) {
+            RateLimiter::hit($this->throttleKey());
+            throw ValidationException::withMessages([
+                'email' => 'Akun belum memiliki role internal resmi Inspektorat. Silakan hubungi Administrator.',
+            ]);
+        }
+
+        // Verifikasi kata sandi terlebih dahulu sebelum membuat sesi login
+        if (! \Illuminate\Support\Facades\Hash::check($password, $user->password)) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
                 'email' => 'Kata sandi yang Anda masukkan salah. Silakan coba lagi.',
             ]);
         }
+
+        Auth::login($user, $this->boolean('remember'));
 
         RateLimiter::clear($this->throttleKey());
     }

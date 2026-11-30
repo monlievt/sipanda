@@ -21,9 +21,9 @@ class DashboardController extends Controller
         $tahun = (int) $request->input('tahun', date('Y'));
         $irbanId = $request->input('irban_id');
 
-        // Auto scope if user is not pimpinan/admin and has an irban unit
-        if (! $user->isPimpinanOrAdmin() && $user->irban_id) {
-            $irbanId = $user->irban_id;
+        // Auto scope if user is not allowed to view all units
+        if (! $user->canViewAllUnits()) {
+            $irbanId = $user->irban_id ?: -1;
         }
 
         $cacheKey = "dashboard_stats_{$tahun}_" . ($irbanId ?: 'all');

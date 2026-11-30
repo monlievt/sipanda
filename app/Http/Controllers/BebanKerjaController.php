@@ -25,9 +25,13 @@ class BebanKerjaController extends Controller
             $q->whereBetween('tanggal_mulai', [$tglAwal, $tglAkhir]);
         }]);
 
-        if (! $user->isPimpinanOrAdmin() && $user->irban_id) {
-            $queryUsers->where('irban_id', $user->irban_id);
-            $irbanId = $user->irban_id;
+        if (! $user->canViewAllUnits()) {
+            if ($user->irban_id) {
+                $queryUsers->where('irban_id', $user->irban_id);
+                $irbanId = $user->irban_id;
+            } else {
+                $queryUsers->where('id', $user->id);
+            }
         } elseif ($irbanId) {
             $queryUsers->where('irban_id', $irbanId);
         }
@@ -78,7 +82,15 @@ class BebanKerjaController extends Controller
         }
 
         $irbans = Irban::where('nama_irban', '!=', 'Sekretariat')->get();
-        $allUsers = User::aktif()->internal()->orderBy('nama')->get();
+        $allUsersQuery = User::aktif()->internal()->orderBy('nama');
+        if (! $user->canViewAllUnits()) {
+            if ($user->irban_id) {
+                $allUsersQuery->where('irban_id', $user->irban_id);
+            } else {
+                $allUsersQuery->where('id', $user->id);
+            }
+        }
+        $allUsers = $allUsersQuery->get();
 
         return view('beban-kerja.index', compact(
             'listPersonil', 'irbans', 'allUsers', 'tglAwal', 'tglAkhir', 'irbanId', 'selectedUserId',
